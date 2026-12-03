@@ -8079,6 +8079,7 @@ var TerminalView = class extends import_obsidian.ItemView {
       // Shift+Enter: send Alt+Enter for multi-line input
       // Must block both keydown and keypress events to prevent xterm from sending normal Enter
       if (ev.key === 'Enter' && ev.shiftKey) {
+        ev.preventDefault();
         if (ev.type === 'keydown') {
           if (this.proc && !this.proc.killed) {
             this.proc.stdin?.write('\x1b\r');
@@ -8176,18 +8177,22 @@ var TerminalView = class extends import_obsidian.ItemView {
         // Cmd+Arrow / Cmd+Backspace: readline shortcuts for line navigation and editing
         if (ev.metaKey) {
           if (ev.key === 'ArrowRight') {
+            ev.preventDefault();
             this.proc?.stdin?.write('\x05'); // Ctrl+E = end of line
             return false;
           }
           if (ev.key === 'ArrowLeft') {
+            ev.preventDefault();
             this.proc?.stdin?.write('\x01'); // Ctrl+A = start of line
             return false;
           }
           if (ev.key === 'Backspace') {
+            ev.preventDefault();
             this.proc?.stdin?.write('\x15'); // Ctrl+U = delete to start of line
             return false;
           }
           if (ev.key === 'Delete') {
+            ev.preventDefault();
             this.proc?.stdin?.write('\x0b'); // Ctrl+K = delete to end of line
             return false;
           }
@@ -8198,6 +8203,13 @@ var TerminalView = class extends import_obsidian.ItemView {
         // needs that key (control codes, typing, navigation).
         if (!terminalNeedsKey(ev) && matchesObsidianHotkey(ev)) {
           return false;
+        }
+        // Cmd+Up/Down and Cmd+A: xterm leaves these to the browser, which moves or
+        // selects inside the hidden textarea and breaks IME composition (#135).
+        // After the Obsidian hotkey check so user bindings on these keys still fire.
+        if (ev.metaKey && !ev.ctrlKey && !ev.altKey &&
+            (ev.key === 'ArrowUp' || ev.key === 'ArrowDown' || ev.key === 'a' || ev.key === 'A')) {
+          ev.preventDefault();
         }
       }
       return true;
