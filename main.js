@@ -7968,6 +7968,25 @@ var TerminalView = class extends import_obsidian.ItemView {
       }
     };
     this.termHost.addEventListener("mousedown", this.termPreContextHandler, true);
+    // xterm opens a link only if the press and the release hit the same link object. A CLI
+    // that redraws the row in between (Claude Code's fullscreen mode redraws on hover and
+    // press) makes xterm build a new object for the same link, and the click does nothing.
+    // For a left click that didn't move, count the rebuilt link as the pressed one. A drag
+    // is a text selection, so leave it alone. Private API: if it moves, xterm's rule applies.
+    this.termLinkDownHandler = (e) => {
+      const pressed = e.button === 0 && this.term?._core?.linkifier?._mouseDownLink;
+      this._linkPress = pressed ? { text: pressed.link.text, x: e.clientX, y: e.clientY } : null;
+    };
+    this.termLinkUpHandler = (e) => {
+      const press = this._linkPress;
+      this._linkPress = null;
+      if (!press || e.button !== 0 || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 4) return;
+      const linkifier = this.term?._core?.linkifier;
+      if (linkifier?._currentLink?.link.text === press.text) linkifier._mouseDownLink = linkifier._currentLink;
+    };
+    // Press: bubble phase, after xterm has stored its link. Release: capture phase, before xterm compares.
+    this.termHost.addEventListener("mousedown", this.termLinkDownHandler);
+    this.termHost.addEventListener("mouseup", this.termLinkUpHandler, true);
     // Right-click context menu: Copy (when text is selected) / Paste. Cross-platform —
     // replaces the old Windows-only right-click-paste so Mac and Linux get a menu too.
     // Electron clipboard with a navigator.clipboard fallback.
@@ -8729,6 +8748,12 @@ var TerminalView = class extends import_obsidian.ItemView {
     if (this.termPreContextHandler && this.termHost) {
       this.termHost.removeEventListener("mousedown", this.termPreContextHandler, true);
       this.termPreContextHandler = null;
+    }
+    if (this.termLinkDownHandler && this.termHost) {
+      this.termHost.removeEventListener("mousedown", this.termLinkDownHandler);
+      this.termHost.removeEventListener("mouseup", this.termLinkUpHandler, true);
+      this.termLinkDownHandler = null;
+      this.termLinkUpHandler = null;
     }
     if (this.termContextMenuHandler && this.termHost) {
       this.termHost.removeEventListener("contextmenu", this.termContextMenuHandler);
